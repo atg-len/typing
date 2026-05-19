@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>倉頡打字塔防</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+h1 { font-size: 20px; font-weight: 500; letter-spacing: 2px; color: #a8d8ff; margin-bottom: 12px; }
+#game-wrap { width: 100%; max-width: 640px; background: #16213e; border-radius: 12px; overflow: hidden; border: 1px solid #0f3460; }
+#topbar { display: flex; justify-content: space-around; padding: 10px 16px; background: #0f3460; }
+.stat { text-align: center; }
+.stat-label { font-size: 10px; color: #7aa7c7; letter-spacing: 1px; }
+.stat-val { font-size: 20px; font-weight: 600; color: #e2e8f0; }
+#lives-display { display: flex; gap: 3px; align-items: center; margin-top: 2px; }
+.heart { font-size: 14px; }
+.heart.full { color: #e24b4a; }
+.heart.empty { color: #3a2a2a; }
+
+#mode-bar { display: flex; background: #111927; border-bottom: 1px solid #0f3460; }
+.mode-btn { flex: 1; padding: 8px 2px; font-size: 11px; border: none; background: transparent; color: #7aa7c7; cursor: pointer; border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s; }
+.mode-btn:hover { color: #a8d8ff; }
+.mode-btn.active { color: #60c8ff; border-bottom: 2px solid #60c8ff; }
+
+#speed-bar { display: flex; align-items: center; gap: 10px; padding: 7px 16px; border-bottom: 1px solid #0f3460; background: #111927; }
+#speed-bar label { font-size: 11px; color: #7aa7c7; white-space: nowrap; }
+#speed-slider { flex: 1; accent-color: #378add; cursor: pointer; }
+#speed-val { font-size: 12px; color: #a8d8ff; font-family: monospace; min-width: 28px; text-align: right; }
+
+#arena { position: relative; width: 100%; height: 340px; background: #0d1b2a; overflow: hidden; border-bottom: 3px solid #e24b4a; }
+#ground-label { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); font-size: 10px; color: #3a3a4a; letter-spacing: 2px; }
+#level-up-flash { position: absolute; inset: 0; background: rgba(96,200,255,0.12); pointer-events: none; opacity: 0; transition: opacity 0.6s; z-index: 5; display: flex; align-items: center; justify-content: center; font-size: 26px; color: #60c8ff; font-weight: 600; letter-spacing: 3px; }
+
+.char-block { position: absolute; display: flex; flex-direction: column; align-items: center; }
+.char-block.dying { opacity: 0; transform: scale(1.4); transition: opacity 0.25s, transform 0.25s; }
+.char-block.error-flash .char-main { color: #e24b4a !important; text-shadow: 0 0 14px rgba(226,75,74,0.9) !important; }
+.char-main { font-size: 28px; font-weight: 600; color: #e2e8f0; line-height: 1.1; text-shadow: 0 0 10px rgba(168,216,255,0.3); }
+.char-hint1 { font-size: 12px; color: #7aa7c7; letter-spacing: 1px; margin-top: 2px; font-family: monospace; }
+.char-hint2 { font-size: 10px; color: #4a6a8a; letter-spacing: 2px; margin-top: 1px; font-family: monospace; }
+.char-block.active .char-main { color: #60c8ff; text-shadow: 0 0 18px rgba(96,200,255,0.8); }
+.char-block.active .char-hint1 { color: #60c8ff; }
+.char-block.active .char-hint2 { color: #4a8aaa; }
+
+#input-area { display: flex; gap: 8px; padding: 10px 16px; align-items: center; background: #16213e; border-bottom: 1px solid #0f3460; }
+#code-input { flex: 1; font-family: monospace; font-size: 20px; letter-spacing: 4px; padding: 7px 12px; border: 1px solid #0f3460; border-radius: 8px; background: #0d1b2a; color: #a8d8ff; outline: none; }
+#code-input:focus { border-color: #378add; }
+#code-input:disabled { opacity: 0.35; }
+#submit-btn { padding: 7px 16px; font-size: 14px; border: 1px solid #378add; border-radius: 8px; background: transparent; color: #a8d8ff; cursor: pointer; white-space: nowrap; }
+#submit-btn:hover { background: #0f3460; }
+#submit-btn:disabled { opacity: 0.35; cursor: default; }
+#msg { font-size: 13px; min-width: 70px; font-weight: 500; }
+#msg.ok { color: #5dcaa5; }
+#msg.err { color: #e24b4a; }
+
+#dict-panel { padding: 12px 16px; border-top: 1px solid #0f3460; }
+#dict-panel summary { font-size: 13px; color: #7aa7c7; cursor: pointer; user-select: none; }
+#dict-panel summary:hover { color: #a8d8ff; }
+#dict-editor { margin-top: 10px; }
+#dict-format-note { font-size: 11px; color: #4a6a8a; margin-bottom: 6px; line-height: 1.8; }
+#dict-format-note code { color: #7aa7c7; background: #0d1b2a; padding: 1px 5px; border-radius: 4px; }
+#dict-textarea { width: 100%; height: 120px; font-family: monospace; font-size: 12px; padding: 8px; border: 1px solid #0f3460; border-radius: 8px; background: #0d1b2a; color: #a8d8ff; resize: vertical; line-height: 1.7; }
+.dict-actions { display: flex; gap: 8px; margin-top: 6px; align-items: center; flex-wrap: wrap; }
+.dict-actions button { font-size: 12px; padding: 4px 12px; border: 1px solid #378add; border-radius: 8px; background: transparent; color: #a8d8ff; cursor: pointer; }
+.dict-actions button:hover { background: #0f3460; }
+#dict-info { font-size: 11px; color: #555; }
+
+#overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.72); z-index: 10; gap: 14px; }
+#overlay h3 { color: #a8d8ff; font-size: 24px; font-weight: 600; letter-spacing: 2px; }
+#overlay p { color: rgba(255,255,255,0.6); font-size: 13px; text-align: center; padding: 0 24px; line-height: 1.9; }
+.overlay-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.overlay-btns button { padding: 9px 24px; font-size: 14px; border: 1px solid #378add; border-radius: 8px; background: #185fa5; color: #fff; cursor: pointer; font-weight: 500; }
+.overlay-btns button:hover { background: #378add; }
+
+.instructions { font-size: 11px; color: #444; line-height: 1.8; padding: 8px 16px 12px; border-top: 1px solid #0f3460; }
+</style>
+</head>
+<body>
+<h1>倉 頡 打 字 塔 防</h1>
+<div id="game-wrap">
+
+  <div id="topbar">
+    <div class="stat"><div class="stat-label">分數</div><div class="stat-val" id="score-display">0</div></div>
+    <div class="stat"><div class="stat-label">關卡</div><div class="stat-val" id="level-display">1</div></div>
+    <div class="stat"><div class="stat-label">生命</div><div id="lives-display"></div></div>
+    <div class="stat"><div class="stat-label">消除</div><div class="stat-val" id="cleared-display">0</div></div>
+  </div>
+
+  <div id="mode-bar">
+    <button class="mode-btn active" onclick="setMode('full')"    id="btn-full">倉頡＋英文碼</button>
+    <button class="mode-btn"        onclick="setMode('cangjie')" id="btn-cangjie">只顯示倉頡碼</button>
+    <button class="mode-btn"        onclick="setMode('english')" id="btn-english">只顯示英文碼</button>
+    <button class="mode-btn"        onclick="setMode('none')"    id="btn-none">完全無提示</button>
+  </div>
+
+  <div id="speed-bar">
+    <label>速度</label>
+    <input type="range" id="speed-slider" min="1" max="10" value="5" step="1" oninput="onSpeedChange(this.value)">
+    <span id="speed-val">5</span>
+  </div>
+
+  <div id="arena">
+    <div id="ground-label">GROUND</div>
+    <div id="level-up-flash">關卡提升！</div>
+    <div id="overlay">
+      <h3>倉頡打字塔防</h3>
+      <p>漢字從上方跌落<br>輸入對應英文碼消除它們<br>字跌到底線失一命</p>
+      <div class="overlay-btns">
+        <button onclick="startGame()">開始遊戲</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="input-area">
+    <input id="code-input" type="text" placeholder="輸入英文碼…" autocomplete="off" spellcheck="false" oninput="onInput()" onkeydown="onKey(event)" disabled />
+    <button id="submit-btn" onclick="submitCode()" disabled>消除</button>
+    <span id="msg"></span>
+  </div>
+
+  <details id="dict-panel">
+    <summary>📖 字庫設定（可自定義）</summary>
+    <div id="dict-editor">
+      <div id="dict-format-note">
+        每行格式：<code>漢字 倉頡碼（中文字根）英文輸入碼</code><br>
+        例：<code>倉 人戈日口 oiar</code>　<code>日 太陽 a</code>　<code>人 人 o</code><br>
+        只有兩欄時：<code>漢字 英文碼</code>，倉頡碼欄會自動轉換字母名稱顯示
+      </div>
+      <textarea id="dict-textarea" placeholder="倉 人戈日口 oiar&#10;日 太陽 a&#10;月 月亮 b&#10;人 人 o"></textarea>
+      <div class="dict-actions">
+        <button onclick="loadDict()">載入字庫</button>
+        <button onclick="resetDict()">重設預設</button>
+        <span id="dict-info"></span>
+      </div>
+    </div>
+  </details>
+
+  <div class="instructions">
+    💡 輸入英文碼後自動消除（毋須按 Enter）。模式和速度可隨時切換。碼越長分數越高。
+  </div>
+</div>
+
+<script>
+// Format: [漢字, 倉頡顯示（中文字根或任何文字）, 英文輸入碼]
+const DEFAULT_DICT = [
+  ["人","人","o"],
+  ["口","口","r"],
+  ["日","太陽","a"],
+  ["月","月亮","b"],
+  ["木","木","d"],
+  ["火","火","f"],
+  ["水","水","e"],
+  ["土","土","g"],
+  ["金","金","c"],
+  ["山","山","u"],
+  ["手","手","q"],
+  ["心","心","p"],
+  ["目","月山","bu"],
+  ["耳","尸十","sj"],
+  ["足","口人","ro"],
+  ["力","大尸","ks"],
+  ["大","大","k"],
+  ["小","弓心","nc"],
+  ["中","中","l"],
+  ["王","一一一","mg"],
+  ["天","大一","mk"],
+  ["地","土水","gb"],
+  ["女","女","v"],
+  ["子","弓木","nd"],
+  ["父","金大","ck"],
+  ["東","木田","dw"],
+  ["南","十月十","jbt"],
+  ["西","一田戈","mcw"],
+  ["北","中一心","lmp"],
+  ["上","卜一","ym"],
+  ["下","卜山","yl"],
+  ["左","大大","ek"],
+  ["右","大口","km"],
+  ["前","竹月中弓","tbln"],
+  ["後","竹口水手","hrey"],
+  ["好","女弓木","vnd"],
+  ["多","弓心弓心","nini"],
+  ["少","火竹","fh"],
+  ["高","卜口月","yrb"],
+  ["低","人卜十","oyj"],
+  ["來","木人人","doo"],
+  ["去","土人","gi"],
+  ["看","手月山","hqbu"],
+  ["走","土人戈","goi"],
+  ["工","一中一","mn"],
+  ["車","十田十","jwj"],
+  ["馬","日弓弓火","sqsf"],
+  ["牛","竹手","hq"],
+  ["羊","廿手","tq"],
+  ["魚","弓中火","nwf"],
+  ["花","廿田女","tmv"],
+  ["草","廿日十","taj"],
+  ["石","一口","mr"],
+  ["書","日弓中月","sflb"],
+  ["學","竹廿月山","hdbu"],
+  ["倉","人戈日口","oiar"],
+  ["頡","一口一口","mgmgr"]
+];
+
+// Cangjie letter → Chinese name
+const CJ_MAP = {
+  a:'日',b:'月',c:'金',d:'木',e:'水',f:'火',g:'土',
+  h:'竹',i:'戈',j:'十',k:'大',l:'中',m:'一',n:'弓',
+  o:'人',p:'心',q:'手',r:'口',s:'尸',t:'廿',
+  u:'山',v:'女',w:'田',x:'難',y:'卜',z:'重'
+};
+
+function engToCangjieDisplay(eng) {
+  return eng.toLowerCase().split('').map(c => CJ_MAP[c] || c.toUpperCase()).join('');
+}
+
+let dict = DEFAULT_DICT.map(r => [...r]);
+let score = 0, lives = 5, level = 1, cleared = 0;
+let blocks = [];
+let spawnTimer = null, tickTimer = null;
+let running = false;
+let nextId = 0, msgTimer = null, prevLevel = 1;
+let hintMode = 'full';
+let speedLevel = 5; // 1–10
+
+const arena = document.getElementById('arena');
+const input  = document.getElementById('code-input');
+const submitBtn = document.getElementById('submit-btn');
+const levelFlash = document.getElementById('level-up-flash');
+
+/* ── Mode ── */
+function setMode(mode) {
+  hintMode = mode;
+  ['full','cangjie','english','none'].forEach(m =>
+    document.getElementById('btn-' + m).classList.toggle('active', m === mode));
+  blocks.forEach(b => { b.el.innerHTML = buildHintHTML(b.entry); });
+  highlightTop();
+}
+
+/* ── Speed ── */
+function onSpeedChange(val) {
+  speedLevel = parseInt(val);
+  document.getElementById('speed-val').textContent = val;
+  if (running) resetTimers();
+}
+
+function speedMult()     { return speedLevel / 5; }          // 0.2 – 2.0
+function getBaseSpeed()  { return Math.max(14, 38 - (level - 1) * 3); }
+function getActualSpeed(){ return getBaseSpeed() * speedMult(); }
+function getSpawnMs()    { return Math.max(800, 3200 - (level - 1) * 280) / speedMult(); }
+function getMaxBlocks()  { return Math.min(7, 2 + Math.floor((level - 1) / 2)); }
+
+/* ── UI helpers ── */
+function renderLives() {
+  const el = document.getElementById('lives-display');
+  el.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    const h = document.createElement('span');
+    h.className = 'heart ' + (i < lives ? 'full' : 'empty');
+    h.textContent = i < lives ? '♥' : '♡';
+    el.appendChild(h);
+  }
+}
+
+function updateStats() {
+  document.getElementById('score-display').textContent   = score;
+  document.getElementById('level-display').textContent   = level;
+  document.getElementById('cleared-display').textContent = cleared;
+  renderLives();
+  if (level > prevLevel) { prevLevel = level; doLevelUpFlash(); resetTimers(); }
+}
+
+function doLevelUpFlash() {
+  levelFlash.style.opacity = '1';
+  setTimeout(() => levelFlash.style.opacity = '0', 1000);
+}
+
+function showMsg(text, cls) {
+  const el = document.getElementById('msg');
+  el.textContent = text; el.className = cls;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { el.textContent = ''; el.className = ''; }, 1400);
+}
+
+/* ── Block HTML ── */
+function buildHintHTML(entry) {
+  const [char, cjDisplay, engCode] = entry;
+  const eng = engCode.toUpperCase();
+  if (hintMode === 'full')
+    return `<span class="char-main">${char}</span><span class="char-hint1">${cjDisplay}</span><span class="char-hint2">${eng}</span>`;
+  if (hintMode === 'cangjie')
+    return `<span class="char-main">${char}</span><span class="char-hint1">${cjDisplay}</span>`;
+  if (hintMode === 'english')
+    return `<span class="char-main">${char}</span><span class="char-hint1">${eng}</span>`;
+  return `<span class="char-main">${char}</span>`;
+}
+
+/* ── Spawn ── */
+function spawnBlock() {
+  if (!running || blocks.length >= getMaxBlocks() || !dict.length) return;
+  const used = new Set(blocks.map(b => b.char));
+  const pool = dict.filter(([c]) => !used.has(c));
+  if (!pool.length) return;
+  const entry = pool[Math.floor(Math.random() * pool.length)];
+  const [char,, engCode] = entry;
+  const id = nextId++;
+  const x  = 20 + Math.random() * ((arena.clientWidth || 640) - 90);
+  const el = document.createElement('div');
+  el.className = 'char-block';
+  el.id = 'block-' + id;
+  el.style.left = x + 'px';
+  el.style.top  = '-65px';
+  el.innerHTML  = buildHintHTML(entry);
+  arena.appendChild(el);
+  blocks.push({ id, char, engCode: engCode.toUpperCase(), entry, x, y: -65, el });
+  highlightTop();
+}
+
+function highlightTop() {
+  const sorted = [...blocks].sort((a, b) => b.y - a.y);
+  blocks.forEach(b => b.el.classList.remove('active'));
+  if (sorted.length) sorted[0].el.classList.add('active');
+}
+
+/* ── Game loop ── */
+function tick() {
+  if (!running) return;
+  const speed = getActualSpeed();
+  const arenaH = arena.clientHeight || 340;
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i];
+    b.y += speed / 60;
+    b.el.style.top = b.y + 'px';
+    if (b.y + 65 >= arenaH) {
+      b.el.remove(); blocks.splice(i, 1);
+      lives--;
+      if (lives <= 0) { gameOver(); return; }
+      updateStats();
+      arena.style.background = 'rgba(226,75,74,0.18)';
+      setTimeout(() => arena.style.background = '#0d1b2a', 350);
+    }
+  }
+  highlightTop();
+  if (cleared >= level * 8) { level++; updateStats(); }
+}
+
+/* ── Input ── */
+function submitCode() {
+  if (!running) return;
+  const val = input.value.trim().toUpperCase();
+  if (!val) return;
+  const match = blocks.find(b => b.engCode === val);
+  if (match) {
+    match.el.classList.add('dying');
+    const did = match.id;
+    setTimeout(() => { const d = document.getElementById('block-' + did); if (d) d.remove(); }, 280);
+    blocks = blocks.filter(b => b.id !== match.id);
+    const pts = match.engCode.length * 10 * level;
+    score += pts; cleared++;
+    updateStats();
+    showMsg('✓ +' + pts, 'ok');
+    highlightTop();
+    input.value = '';
+  } else {
+    if (!blocks.find(b => b.engCode.startsWith(val))) {
+      blocks.forEach(b => {
+        b.el.classList.add('error-flash');
+        setTimeout(() => b.el.classList.remove('error-flash'), 400);
+      });
+      showMsg('✗ 錯誤', 'err');
+      input.value = '';
+    }
+  }
+}
+
+function onInput() {
+  const val = input.value.trim().toUpperCase();
+  if (val && blocks.find(b => b.engCode === val)) submitCode();
+}
+
+function onKey(e) { if (e.key === 'Enter') submitCode(); }
+
+/* ── Game control ── */
+function resetTimers() {
+  clearInterval(spawnTimer);
+  spawnTimer = setInterval(() => { if (running) spawnBlock(); }, getSpawnMs());
+}
+
+function startGame() {
+  score = 0; lives = 5; level = 1; cleared = 0; prevLevel = 1;
+  blocks.forEach(b => b.el.remove()); blocks = []; nextId = 0;
+  updateStats(); running = true;
+  document.getElementById('overlay').style.display = 'none';
+  input.disabled = false; submitBtn.disabled = false; input.focus();
+  clearInterval(spawnTimer); clearInterval(tickTimer);
+  spawnBlock();
+  spawnTimer = setInterval(() => { if (running) spawnBlock(); }, getSpawnMs());
+  tickTimer  = setInterval(() => { if (running) tick(); }, 1000 / 60);
+}
+
+function gameOver() {
+  running = false;
+  clearInterval(spawnTimer); clearInterval(tickTimer);
+  input.disabled = true; submitBtn.disabled = true;
+  blocks.forEach(b => b.el.remove()); blocks = [];
+  const ov = document.getElementById('overlay');
+  ov.innerHTML = `
+    <h3>遊戲結束</h3>
+    <p>最終分數：<strong style="color:#60c8ff;font-size:22px">${score}</strong><br>
+       消除：${cleared} 字　｜　關卡：${level}</p>
+    <div class="overlay-btns">
+      <button onclick="startGame()">再玩一次</button>
+    </div>`;
+  ov.style.display = 'flex';
+}
+
+/* ── Dict ── */
+function loadDict() {
+  const raw = document.getElementById('dict-textarea').value.trim();
+  if (!raw) { document.getElementById('dict-info').textContent = '請先輸入字庫'; return; }
+  const parsed = [];
+  for (const line of raw.split('\n').map(l => l.trim()).filter(Boolean)) {
+    const p = line.split(/[\s　]+/);
+    if (p.length >= 3)      parsed.push([p[0], p[1], p[2].toLowerCase()]);
+    else if (p.length === 2) parsed.push([p[0], engToCangjieDisplay(p[1]), p[1].toLowerCase()]);
+  }
+  if (!parsed.length) { document.getElementById('dict-info').textContent = '格式有誤，請重試'; return; }
+  dict = parsed;
+  document.getElementById('dict-info').textContent = `✓ 已載入 ${dict.length} 個字`;
+}
+
+function resetDict() {
+  dict = DEFAULT_DICT.map(r => [...r]);
+  document.getElementById('dict-textarea').value = '';
+  document.getElementById('dict-info').textContent = `已重設預設（${dict.length} 個字）`;
+}
+
+/* ── Init ── */
+renderLives(); updateStats();
+document.getElementById('dict-info').textContent = `預設字庫：${dict.length} 個字`;
+</script>
+</body>
+</html>
