@@ -66,12 +66,19 @@ h1 { font-size: 20px; font-weight: 500; letter-spacing: 2px; color: #a8d8ff; mar
 .dict-actions button:hover { background: #0f3460; }
 #dict-info { font-size: 11px; color: #555; }
 
-#overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.72); z-index: 10; gap: 14px; }
-#overlay h3 { color: #a8d8ff; font-size: 24px; font-weight: 600; letter-spacing: 2px; }
+#overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; overflow-y: auto; padding: 20px 16px; background: rgba(0,0,0,0.88); z-index: 10; gap: 12px; }
+#overlay h3 { color: #a8d8ff; font-size: 24px; font-weight: 600; letter-spacing: 2px; margin-top: 8px; }
 #overlay p { color: rgba(255,255,255,0.6); font-size: 13px; text-align: center; padding: 0 24px; line-height: 1.9; }
 .overlay-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .overlay-btns button { padding: 9px 24px; font-size: 14px; border: 1px solid #378add; border-radius: 8px; background: #185fa5; color: #fff; cursor: pointer; font-weight: 500; }
 .overlay-btns button:hover { background: #378add; }
+#result-table-wrap { width: 100%; max-width: 480px; }
+#result-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#result-table th { padding: 6px 10px; text-align: left; color: #7aa7c7; font-weight: 500; border-bottom: 1px solid #0f3460; font-size: 11px; letter-spacing: 0.5px; }
+#result-table td { padding: 6px 10px; border-bottom: 1px solid #1a2a3a; color: #e2e8f0; font-family: monospace; }
+#result-table td:first-child { font-family: inherit; font-size: 16px; font-weight: 600; }
+#result-table tr:first-child td { color: #f0c040; }
+#result-table tr:hover td { background: rgba(55,138,221,0.08); }
 
 .instructions { font-size: 11px; color: #444; line-height: 1.8; padding: 8px 16px 12px; border-top: 1px solid #0f3460; }
 </style>
@@ -224,6 +231,8 @@ let hintMode = 'full';
 let speedLevel = 5; // 1–10
 // mastery[char] = consecutive correct count (resets on miss/dropped)
 let mastery = {};
+// timing[char] = { times: [ms, ...], entry: [...] }
+let timing = {};
 
 const arena = document.getElementById('arena');
 const input  = document.getElementById('code-input');
@@ -338,7 +347,7 @@ function spawnBlock() {
   el.style.top  = '-65px';
   el.innerHTML  = buildHintHTML(entry, mastery[char] || 0);
   arena.appendChild(el);
-  blocks.push({ id, char, engCode: engCode.toUpperCase(), entry, x, y: -65, el });
+  blocks.push({ id, char, engCode: engCode.toUpperCase(), entry, x, y: -65, el, spawnAt: Date.now() });
   highlightTop();
 }
 
@@ -383,6 +392,10 @@ function submitCode() {
     const did = match.id;
     setTimeout(() => { const d = document.getElementById('block-' + did); if (d) d.remove(); }, 280);
     blocks = blocks.filter(b => b.id !== match.id);
+    // Timing: record ms from spawn to correct input
+    const elapsed = Date.now() - match.spawnAt;
+    if (!timing[match.char]) timing[match.char] = { times: [], entry: match.entry };
+    timing[match.char].times.push(elapsed);
     // Mastery: increment on correct answer
     mastery[match.char] = (mastery[match.char] || 0) + 1;
     const pts = match.engCode.length * 10 * level;
@@ -419,7 +432,7 @@ function resetTimers() {
 }
 
 function startGame() {
-  score = 0; lives = 5; level = 1; cleared = 0; prevLevel = 1; mastery = {};
+  score = 0; lives = 5; level = 1; cleared = 0; prevLevel = 1; mastery = {}; timing = {};
   blocks.forEach(b => b.el.remove()); blocks = []; nextId = 0;
   updateStats(); running = true;
   document.getElementById('overlay').style.display = 'none';
@@ -435,11 +448,36 @@ function gameOver() {
   clearInterval(spawnTimer); clearInterval(tickTimer);
   input.disabled = true; submitBtn.disabled = true;
   blocks.forEach(b => b.el.remove()); blocks = [];
+
+  // Build results sorted by avg time ascending
+  const rows = Object.entries(timing).map(([char, {times, entry}]) => {
+    const avg = Math.round(times.reduce((a,b)=>a+b,0) / times.length);
+    return { char, eng: entry[2].toUpperCase(), cj: entry[1], avg, count: times.length };
+  }).sort((a, b) => a.avg - b.avg);
+
+  const tableRows = rows.map(r => `
+    <tr>
+      <td>${r.char}</td>
+      <td>${r.eng}</td>
+      <td>${r.cj}</td>
+      <td>${(r.avg/1000).toFixed(1)}s</td>
+      <td style="color:#7aa7c7">${r.count}次</td>
+    </tr>`).join('');
+
+  const tableHTML = rows.length ? `
+    <div id="result-table-wrap">
+      <div style="font-size:12px;color:#7aa7c7;margin-bottom:6px;">按平均反應時間排列（由快至慢）</div>
+      <table id="result-table">
+        <thead><tr><th>字</th><th>英文碼</th><th>倉頡碼</th><th>平均時間</th><th>次數</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    </div>` : '';
+
   const ov = document.getElementById('overlay');
   ov.innerHTML = `
     <h3>遊戲結束</h3>
-    <p>最終分數：<strong style="color:#60c8ff;font-size:22px">${score}</strong><br>
-       消除：${cleared} 字　｜　關卡：${level}</p>
+    <p>最終分數：<strong style="color:#60c8ff;font-size:22px">${score}</strong>　消除：${cleared} 字　關卡：${level}</p>
+    ${tableHTML}
     <div class="overlay-btns">
       <button onclick="startGame()">再玩一次</button>
     </div>`;
